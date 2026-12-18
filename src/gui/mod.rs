@@ -38,6 +38,7 @@ pub struct AppView {
     /// The navigation drawer floats over the page instead of pushing it aside.
     nav_open: bool,
     focus: FocusHandle,
+    _remember_size: Subscription,
     seating: Entity<seating::SeatingPage>,
     results: Entity<results::ResultsPage>,
     marks: Entity<marks::MarksPage>,
@@ -51,6 +52,12 @@ impl AppView {
             page: Page::Seating,
             nav_open: false,
             focus: cx.focus_handle(),
+            _remember_size: cx.observe_window_bounds(window, |_, window, _| {
+                if !window.is_maximized() && !window.is_fullscreen() {
+                    let b = window.bounds().size;
+                    crate::settings::update(|s| s.window = Some((f32::from(b.width), f32::from(b.height))));
+                }
+            }),
             seating: cx.new(|cx| seating::SeatingPage::new(store.clone(), window, cx)),
             results: cx.new(|cx| results::ResultsPage::new(store.clone(), window, cx)),
             marks: cx.new(|cx| marks::MarksPage::new(store.clone(), window, cx)),

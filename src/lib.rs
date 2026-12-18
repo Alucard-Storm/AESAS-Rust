@@ -9,6 +9,7 @@ pub mod marks_store;
 pub mod models;
 pub mod result_analysis;
 pub mod service;
+pub mod settings;
 pub mod sirt_exporters;
 pub mod table;
 pub mod workflow;

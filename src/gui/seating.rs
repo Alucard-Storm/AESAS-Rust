@@ -83,7 +83,7 @@ impl SeatingPage {
             alternate: false,
             shuffle: false,
             open_marks: false,
-            out_dir: None,
+            out_dir: crate::settings::load().out_dir.filter(|d| d.is_dir()),
             result: None,
             error: None,
         }
@@ -486,6 +486,7 @@ impl SeatingPage {
                             .child(div().flex_1().min_w_0().truncate().child(muted(out_label, cx)))
                             .child(Button::new("pick-out").ghost().compact().label("Choose folder…").on_click(cx.listener(|_, _, window, cx| {
                                 pick_path(window, cx, true, |this, path, _, cx| {
+                                    crate::settings::update(|s| s.out_dir = Some(path.clone()));
                                     this.out_dir = Some(path);
                                     cx.notify();
                                 });
