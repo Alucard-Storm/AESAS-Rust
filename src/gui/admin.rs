@@ -179,7 +179,7 @@ impl AdminPage {
                                 },
                             )))
                             .child(div().flex_1())
-                            .child(Button::new(("plan-del", id as usize)).danger().ghost().icon(IconName::Trash).label("Delete…").on_click(cx.listener(
+                            .child(Button::new(("plan-del", id as usize)).danger().ghost().icon(IconName::Delete).label("Delete…").on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     this.confirm = Some(Confirm::Plan(id, delete_label.clone()));
                                     cx.notify();
@@ -285,7 +285,7 @@ impl AdminPage {
                         this.save_file(format!("marks_history_session{id}.csv"), bytes, window, cx);
                     })))
                     .child(div().flex_1())
-                    .child(Button::new(("sess-del", id as usize)).danger().ghost().icon(IconName::Trash).label("Delete…").on_click(cx.listener(
+                    .child(Button::new(("sess-del", id as usize)).danger().ghost().icon(IconName::Delete).label("Delete…").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.confirm = Some(Confirm::Session(id, title.clone()));
                             cx.notify();
@@ -444,7 +444,7 @@ impl Render for AdminPage {
                     )
                     .child(
                         div().h_flex().items_center().gap_3().children(self.note.as_ref().map(|n| n.view(cx))).child(
-                            Button::new("a-lock").ghost().icon(IconName::Lock).label("Lock admin").on_click(cx.listener(|this, _, _, cx| {
+                            Button::new("a-lock").ghost().label("Lock admin").on_click(cx.listener(|this, _, _, cx| {
                                 this.unlocked = false;
                                 cx.notify();
                             })),

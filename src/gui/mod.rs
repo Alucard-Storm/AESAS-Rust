@@ -22,10 +22,10 @@ enum Page {
 
 impl Page {
     const ALL: [(Page, &'static str, IconName); 4] = [
-        (Page::Seating, "Seating Plan", IconName::Armchair),
-        (Page::Results, "Result Analysis", IconName::ChartColumn),
-        (Page::Marks, "Marks Entry", IconName::SquarePen),
-        (Page::Admin, "Admin", IconName::ShieldCheck),
+        (Page::Seating, "Seating Plan", IconName::LayoutDashboard),
+        (Page::Results, "Result Analysis", IconName::ChartPie),
+        (Page::Marks, "Marks Entry", IconName::FileText),
+        (Page::Admin, "Admin", IconName::Settings),
     ];
 
     fn title(self) -> &'static str {
@@ -100,6 +100,7 @@ impl Render for AppView {
             .items_center()
             .gap_3()
             .w(px(56.))
+            .h_full()
             .flex_shrink_0()
             .py_2()
             .bg(cx.theme().sidebar)
@@ -132,7 +133,7 @@ impl Render for AppView {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(rail)
-            .child(div().v_flex().flex_1().min_w_0().child(header).child(div().flex_1().min_h_0().child(body)));
+            .child(div().v_flex().flex_1().min_w_0().h_full().child(header).child(div().flex_1().min_h_0().child(body)));
         if self.nav_open {
             self.focus.focus(window, cx);
             root = root

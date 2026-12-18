@@ -280,7 +280,7 @@ impl SeatingPage {
             list = list.child(
                 trow(&[(&r.number, 200.0, false), (&r.capacity.to_string(), 90.0, true)], false, cx)
                     .child(div().flex_1())
-                    .child(Button::new(("del-room", i)).ghost().compact().icon(IconName::Trash).tooltip("Delete room").on_click(cx.listener(
+                    .child(Button::new(("del-room", i)).ghost().compact().icon(IconName::Delete).tooltip("Delete room").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.rooms.remove(i);
                             cx.notify();
@@ -325,7 +325,7 @@ impl SeatingPage {
             list = list.child(
                 trow(&[(&s.subject, 300.0, false), (&s.date, 100.0, false)], false, cx)
                     .child(div().flex_1())
-                    .child(Button::new(("del-subj", i)).ghost().compact().icon(IconName::Trash).tooltip("Delete subject").on_click(cx.listener(
+                    .child(Button::new(("del-subj", i)).ghost().compact().icon(IconName::Delete).tooltip("Delete subject").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.subjects.remove(i);
                             cx.notify();

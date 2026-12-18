@@ -265,7 +265,7 @@ impl ResultsPage {
             list = list.child(
                 trow(&[(&s.subject, 180.0, false), (&s.faculty, 200.0, false), (&s.column, 200.0, false)], false, cx)
                     .child(div().flex_1())
-                    .child(Button::new(("rm-subj", i)).ghost().compact().icon(IconName::Trash).tooltip("Remove subject").on_click(cx.listener(
+                    .child(Button::new(("rm-subj", i)).ghost().compact().icon(IconName::Delete).tooltip("Remove subject").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.subjects.remove(i);
                             this.summary = None;
@@ -323,7 +323,7 @@ impl ResultsPage {
         card("Subject-wise summary", cx)
             .child(muted(format!("Average pass %: {:.2}", overall_pass_percent(rows)), cx))
             .child(t)
-            .child(Button::new("res-save").icon(IconName::Download).label("Save Excel + CSV to folder…").on_click(cx.listener(|this, _, window, cx| {
+            .child(Button::new("res-save").icon(IconName::ArrowDown).label("Save Excel + CSV to folder…").on_click(cx.listener(|this, _, window, cx| {
                 pick_path(window, cx, true, |this, dir, _, cx| this.save_to(&dir, cx));
                 let _ = this;
             })))
