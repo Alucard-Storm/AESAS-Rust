@@ -42,7 +42,7 @@ fn write_text(dir: &Path, file: &str, lines: &[String]) -> Result<PathBuf> {
     Ok(target)
 }
 
-pub fn export_roomwise_text(rooms: &[RoomAllocation], dir: &Path) -> Result<PathBuf> {
+fn roomwise_lines(rooms: &[RoomAllocation]) -> Vec<String> {
     let mut lines = Vec::new();
     for (room, seats) in rooms {
         lines.push(format!("Room {room}"));
@@ -59,7 +59,18 @@ pub fn export_roomwise_text(rooms: &[RoomAllocation], dir: &Path) -> Result<Path
         }
         lines.push(String::new());
     }
-    write_text(dir, "room_wise_seating_plan.txt", &lines)
+    lines
+}
+
+pub fn export_roomwise_text(rooms: &[RoomAllocation], dir: &Path) -> Result<PathBuf> {
+    write_text(dir, "room_wise_seating_plan.txt", &roomwise_lines(rooms))
+}
+
+/// The room-wise plan as a printable PDF.
+pub fn export_pdf(rooms: &[RoomAllocation], dir: &Path) -> Result<PathBuf> {
+    let target = dir.join("room_wise_seating_plan.pdf");
+    std::fs::write(&target, crate::pdf::text_pdf(&roomwise_lines(rooms)))?;
+    Ok(target)
 }
 
 pub fn export_not_eligible_text(not_eligible: &[Student], dir: &Path) -> Result<PathBuf> {

@@ -105,6 +105,23 @@ impl ResultsPage {
         }
     }
 
+    fn load_saved_students(&mut self, cx: &mut Context<Self>) {
+        match crate::saved_students::load() {
+            Some(list) => {
+                let rows = list.iter().map(|s| vec![s.roll_number.clone(), s.name.clone(), s.attendance.to_string()]).collect::<Vec<_>>();
+                self.source_label = format!("saved students ({} rows)", rows.len());
+                self.sheets.clear();
+                self.file = None;
+                self.from_session = false;
+                self.subjects.clear();
+                self.set_table(Table { headers: vec!["Roll Number".into(), "Name".into(), "Attendance Percentage".into()], rows });
+                self.note = None;
+            }
+            None => self.note = Some(Note::Warn("No saved student list yet. Save one on the Saved Students page.".into())),
+        }
+        cx.notify();
+    }
+
     fn load_session(&mut self, cx: &mut Context<Self>) {
         let pin = text_of(&self.pin, cx);
         let found = if pin.trim().is_empty() { Ok(None) } else { self.store.find_session(&pin) };
@@ -226,9 +243,33 @@ impl ResultsPage {
                 .child(div().w(px(40.)).child(muted("or", cx)))
                 .child(div().w(px(160.)).child(Input::new(&self.pin)))
                 .child(Button::new("res-pin").outline().label("Load marks entry session").on_click(cx.listener(|this, _, _, cx| this.load_session(cx)))),
+        )
+        .child(
+            div()
+                .h_flex()
+                .gap_2()
+                .child(Button::new("res-saved").ghost().label("Use saved students").on_click(cx.listener(|this, _, _, cx| this.load_saved_students(cx))))
+                .child(Button::new("res-tmpl").ghost().label("Template…").on_click(cx.listener(|this, _, window, cx| {
+                    pick_save(window, cx, "result_analysis_template.csv", |this, path, _, cx| {
+                        this.note = Some(match std::fs::write(&path, crate::templates::RESULT_CSV) {
+                            Ok(()) => Note::Ok(format!("Template saved to {}", path.display())),
+                            Err(e) => Note::Err(e.to_string()),
+                        });
+                        cx.notify();
+                    });
+                    let _ = this;
+                }))),
         );
         if !self.source_label.is_empty() {
             c = c.child(muted(format!("Using {}", self.source_label), cx));
+        }
+        if let Some(t) = &self.table {
+            let cols: Vec<&String> = t.headers.iter().take(6).collect();
+            let mut preview = div().v_flex().child(trow(&cols.iter().map(|h| (h.as_str(), 120.0, false)).collect::<Vec<_>>(), true, cx));
+            for row in t.rows.iter().take(5) {
+                preview = preview.child(trow(&row.iter().take(6).map(|c| (c.as_str(), 120.0, false)).collect::<Vec<_>>(), false, cx));
+            }
+            c = c.child(muted(format!("Preview: first {} of {} rows", t.rows.len().min(5), t.rows.len()), cx)).child(preview);
         }
         if self.sheets.len() > 1 {
             let file = self.file.clone();
@@ -320,8 +361,18 @@ impl ResultsPage {
                 cx,
             ));
         }
+        let students = rows.first().map_or(0, |r| r.total);
+        let mut dash = div().h_flex().gap_8();
+        for (name, value) in [
+            ("Total students", students.to_string()),
+            ("Subjects", rows.len().to_string()),
+            ("Average pass %", format!("{:.2}", overall_pass_percent(rows))),
+            ("Pass marks", text_of(&self.pass_marks, cx)),
+        ] {
+            dash = dash.child(div().v_flex().child(muted(name, cx)).child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(value)));
+        }
         card("Subject-wise summary", cx)
-            .child(muted(format!("Average pass %: {:.2}", overall_pass_percent(rows)), cx))
+            .child(dash)
             .child(t)
             .child(Button::new("res-save").icon(IconName::ArrowDown).label("Save Excel + CSV to folder…").on_click(cx.listener(|this, _, window, cx| {
                 pick_path(window, cx, true, |this, dir, _, cx| this.save_to(&dir, cx));

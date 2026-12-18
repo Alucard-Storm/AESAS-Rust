@@ -1,6 +1,7 @@
 mod admin;
 mod marks;
 mod results;
+mod saved;
 mod seating;
 mod ui;
 
@@ -17,14 +18,16 @@ use gpui_kit::*;
 enum Page {
     Seating,
     Results,
+    Saved,
     Marks,
     Admin,
 }
 
 impl Page {
-    const ALL: [(Page, &'static str, IconName); 4] = [
+    const ALL: [(Page, &'static str, IconName); 5] = [
         (Page::Seating, "Seating Plan", IconName::LayoutDashboard),
         (Page::Results, "Result Analysis", IconName::ChartPie),
+        (Page::Saved, "Saved Students", IconName::Inbox),
         (Page::Marks, "Marks Entry", IconName::FileText),
         (Page::Admin, "Admin", IconName::Settings),
     ];
@@ -42,6 +45,7 @@ pub struct AppView {
     _remember_size: Subscription,
     seating: Entity<seating::SeatingPage>,
     results: Entity<results::ResultsPage>,
+    saved: Entity<saved::SavedPage>,
     marks: Entity<marks::MarksPage>,
     admin: Entity<admin::AdminPage>,
 }
@@ -63,6 +67,7 @@ impl AppView {
             }),
             seating: cx.new(|cx| seating::SeatingPage::new(store.clone(), window, cx)),
             results: cx.new(|cx| results::ResultsPage::new(store.clone(), window, cx)),
+            saved: cx.new(|cx| saved::SavedPage::new(window, cx)),
             marks: cx.new(|cx| marks::MarksPage::new(store.clone(), window, cx)),
             admin: cx.new(|cx| admin::AdminPage::new(store.clone(), window, cx)),
         }
@@ -117,6 +122,7 @@ impl Render for AppView {
         let body = match self.page {
             Page::Seating => self.seating.clone().into_any_element(),
             Page::Results => self.results.clone().into_any_element(),
+            Page::Saved => self.saved.clone().into_any_element(),
             Page::Marks => self.marks.clone().into_any_element(),
             Page::Admin => self.admin.clone().into_any_element(),
         };
@@ -171,8 +177,9 @@ impl Render for AppView {
                 match key {
                     "1" => this.goto(Page::Seating, cx),
                     "2" => this.goto(Page::Results, cx),
-                    "3" => this.goto(Page::Marks, cx),
-                    "4" => this.goto(Page::Admin, cx),
+                    "3" => this.goto(Page::Saved, cx),
+                    "4" => this.goto(Page::Marks, cx),
+                    "5" => this.goto(Page::Admin, cx),
                     "g" if this.page == Page::Seating => this.seating.update(cx, |p, cx| p.try_generate(cx)),
                     "s" if this.page == Page::Marks => this.marks.update(cx, |p, cx| p.try_save(window, cx)),
                     _ => {}
@@ -240,7 +247,7 @@ mod tests {
     fn every_page_draws(cx: &mut TestAppContext) {
         cx.update(|cx| gpui_kit::init(cx));
         let (app, vcx) = cx.add_window_view(|window, cx| AppView::new(window, cx));
-        for page in [Page::Seating, Page::Results, Page::Marks, Page::Admin] {
+        for page in [Page::Seating, Page::Results, Page::Saved, Page::Marks, Page::Admin] {
             app.update(vcx, |a, cx| {
                 a.page = page;
                 cx.notify();

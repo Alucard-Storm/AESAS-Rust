@@ -68,6 +68,10 @@ pub fn generate(req: &GenerateRequest) -> Result<Generated> {
     let run = run_seating(req.students, req.rooms, req.config)?;
     let mut files: Vec<PathBuf> = write_reports(&run, req.out_dir)?.into_iter().map(PathBuf::from).collect();
 
+    if req.config.export_pdf_file {
+        files.push(crate::exporters::export_pdf(&run.rooms, req.out_dir)?);
+    }
+
     let sirt = [
         export_main_seating(&run.rooms, req.out_dir, req.info, "CSIT")?,
         export_debarred(&run.not_eligible, req.out_dir, req.info, req.config.attendance_cutoff)?,

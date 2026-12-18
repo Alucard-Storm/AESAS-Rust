@@ -6,6 +6,7 @@ use crate::allocator::seat_numbers;
 use crate::io_utils::{load_rooms, load_students};
 use crate::marks_store::Store;
 use crate::models::{Room, Student};
+use crate::settings::RoomPreset;
 use crate::service::SeatingConfig;
 use crate::sirt_exporters::{ExamSubject, ReportInfo};
 use crate::table::is_sqlite;
@@ -51,6 +52,11 @@ pub struct SeatingPage {
     alternate: bool,
     shuffle: bool,
     open_marks: bool,
+    pdf: bool,
+    editing_room: Option<usize>,
+    editing_subject: Option<usize>,
+    preset_name: Entity<InputState>,
+    presets: Vec<RoomPreset>,
     out_dir: Option<PathBuf>,
     result: Option<Done>,
     error: Option<Note>,
@@ -59,6 +65,7 @@ pub struct SeatingPage {
 impl SeatingPage {
     pub fn new(store: Arc<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let info = ReportInfo::default();
+        let saved = crate::settings::load();
         Self {
             store,
             institute: new_input(window, cx, "Institute name", &info.institute),
@@ -76,7 +83,12 @@ impl SeatingPage {
             max_marks: new_input(window, cx, "30", "30"),
             students: Vec::new(),
             students_note: None,
-            rooms: Vec::new(),
+            rooms: saved.last_rooms,
+            presets: saved.room_presets,
+            preset_name: new_input(window, cx, "Block A", ""),
+            pdf: false,
+            editing_room: None,
+            editing_subject: None,
             rooms_note: None,
             subjects: Vec::new(),
             subjects_note: None,
@@ -139,6 +151,7 @@ impl SeatingPage {
             Ok(rooms) => {
                 let n = rooms.len();
                 self.rooms = rooms;
+                self.rooms_changed();
                 Note::Ok(format!("Loaded {n} rooms"))
             }
             Err(e) => Note::Err(format!("Could not read rooms file: {e}")),
@@ -150,34 +163,140 @@ impl SeatingPage {
         pick_path(window, cx, false, |this, path, _, cx| this.load_rooms_path(path, cx));
     }
 
+    /// Remember the room list so it is back on the next launch.
+    fn rooms_changed(&mut self) {
+        let rooms = self.rooms.clone();
+        crate::settings::update(|s| s.last_rooms = rooms);
+    }
+
     fn add_room(&mut self, cx: &mut Context<Self>) {
         let number = text_of(&self.room_no, cx).trim().to_string();
         let cap = text_of(&self.room_cap, cx).trim().parse::<u32>().ok().filter(|c| (1..=10000).contains(c));
-        self.rooms_note = Some(if number.is_empty() {
+        let editing = self.editing_room.filter(|i| *i < self.rooms.len());
+        let note = if number.is_empty() {
             Note::Err("Room Number is required.".into())
-        } else if self.rooms.iter().any(|r| r.number == number) {
+        } else if self.rooms.iter().enumerate().any(|(i, r)| r.number == number && Some(i) != editing) {
             Note::Err(format!("Room {number} already added."))
         } else if let Some(capacity) = cap {
-            self.rooms.push(Room { number, capacity });
-            Note::Ok(format!("{} room(s) added", self.rooms.len()))
+            let room = Room { number, capacity };
+            let msg = match editing {
+                Some(i) => {
+                    self.rooms[i] = room;
+                    "Room updated".to_string()
+                }
+                None => {
+                    self.rooms.push(room);
+                    format!("{} room(s) added", self.rooms.len())
+                }
+            };
+            self.editing_room = None;
+            self.rooms_changed();
+            Note::Ok(msg)
         } else {
             Note::Err("Capacity must be a whole number from 1 to 10000.".into())
-        });
+        };
+        self.rooms_note = Some(note);
+        cx.notify();
+    }
+
+    fn edit_room(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(r) = self.rooms.get(i).cloned() else { return };
+        set_text(&self.room_no, &r.number, window, cx);
+        set_text(&self.room_cap, &r.capacity.to_string(), window, cx);
+        self.editing_room = Some(i);
         cx.notify();
     }
 
     fn add_subject(&mut self, cx: &mut Context<Self>) {
         let subject = text_of(&self.subject, cx).trim().to_string();
         let date = text_of(&self.subject_date, cx).trim().to_string();
-        self.subjects_note = Some(if subject.is_empty() {
+        let editing = self.editing_subject.filter(|i| *i < self.subjects.len());
+        let note = if subject.is_empty() {
             Note::Err("Subject is required.".into())
         } else if NaiveDate::parse_from_str(&date, DATE_FORMAT).is_err() {
             Note::Err("Exam date must look like 05-Mar-26.".into())
         } else {
-            self.subjects.push(ExamSubject { subject, date });
-            Note::Ok(format!("{} subject(s) in the timetable", self.subjects.len()))
+            let entry = ExamSubject { subject, date };
+            match editing {
+                Some(i) => {
+                    self.subjects[i] = entry;
+                    Note::Ok("Subject updated".to_string())
+                }
+                None => {
+                    self.subjects.push(entry);
+                    Note::Ok(format!("{} subject(s) in the timetable", self.subjects.len()))
+                }
+            }
+        };
+        if matches!(note, Note::Ok(_)) {
+            self.editing_subject = None;
+        }
+        self.subjects_note = Some(note);
+        cx.notify();
+    }
+
+    fn edit_subject(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(s) = self.subjects.get(i).cloned() else { return };
+        set_text(&self.subject, &s.subject, window, cx);
+        set_text(&self.subject_date, &s.date, window, cx);
+        self.editing_subject = Some(i);
+        cx.notify();
+    }
+
+    fn save_preset(&mut self, cx: &mut Context<Self>) {
+        let name = text_of(&self.preset_name, cx).trim().to_string();
+        self.rooms_note = Some(if name.is_empty() {
+            Note::Err("Give the preset a name first.".into())
+        } else if self.rooms.is_empty() {
+            Note::Err("Add some rooms before saving a preset.".into())
+        } else {
+            let rooms = self.rooms.clone();
+            crate::settings::update(|s| s.put_preset(&name, &rooms));
+            self.presets = crate::settings::load().room_presets;
+            Note::Ok(format!("Saved preset \"{name}\" with {} room(s)", self.rooms.len()))
         });
         cx.notify();
+    }
+
+    fn apply_preset(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(p) = self.presets.get(i) {
+            self.rooms = p.rooms.clone();
+            self.editing_room = None;
+            self.rooms_note = Some(Note::Ok(format!("Loaded preset \"{}\"", p.name)));
+            self.rooms_changed();
+        }
+        cx.notify();
+    }
+
+    fn delete_preset(&mut self, i: usize, cx: &mut Context<Self>) {
+        if i < self.presets.len() {
+            self.presets.remove(i);
+            let keep = self.presets.clone();
+            crate::settings::update(|s| s.room_presets = keep);
+        }
+        cx.notify();
+    }
+
+    fn use_saved_students(&mut self, cx: &mut Context<Self>) {
+        self.students_note = Some(match crate::saved_students::load() {
+            Some(list) => {
+                let n = list.len();
+                self.students = list;
+                Note::Ok(format!("Loaded {n} students from the saved list"))
+            }
+            None => Note::Warn("No saved student list yet. Save one on the Saved Students page.".into()),
+        });
+        cx.notify();
+    }
+
+    fn save_template(&mut self, name: &'static str, bytes: Result<Vec<u8>, String>, window: &mut Window, cx: &mut Context<Self>) {
+        pick_save(window, cx, name, move |this, path, _, cx| {
+            this.students_note = Some(match bytes.and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
+                Ok(()) => Note::Ok(format!("Template saved to {}", path.display())),
+                Err(e) => Note::Err(e),
+            });
+            cx.notify();
+        });
     }
 
     fn cutoff_value(&self, cx: &App) -> Option<f64> {
@@ -231,6 +350,7 @@ impl SeatingPage {
             shuffle_students: self.shuffle,
             random_seed: self.shuffle.then(|| text_of(&self.seed, cx).trim().parse().unwrap_or(42)),
             alternate_seats: self.alternate,
+            export_pdf_file: self.pdf,
         };
         let max_marks = match self.open_marks.then(|| text_of(&self.max_marks, cx).trim().parse::<f64>()) {
             Some(Ok(m)) => Some(m),
@@ -264,12 +384,31 @@ impl SeatingPage {
     }
 
     fn students_card(&self, cx: &mut Context<Self>) -> Div {
+        let mut preview = div().v_flex();
+        if !self.students.is_empty() {
+            preview = preview.child(trow(&[("Roll number", 150.0, false), ("Name", 260.0, false), ("Attendance %", 100.0, true), ("Section", 70.0, false)], true, cx));
+            for st in self.students.iter().take(5) {
+                preview = preview.child(trow(
+                    &[
+                        (&st.roll_number, 150.0, false),
+                        (&st.name, 260.0, false),
+                        (&format!("{:.1}", st.attendance), 100.0, true),
+                        (st.section.as_deref().unwrap_or(""), 70.0, false),
+                    ],
+                    false,
+                    cx,
+                ));
+            }
+            if self.students.len() > 5 {
+                preview = preview.child(muted(format!("Showing 5 of {}", self.students.len()), cx));
+            }
+        }
         card("Students", cx)
             .child(muted("Required columns: Roll Number, Name, Attendance Percentage. Optional: Section, Branch. You can also drop a file anywhere on this page; a name containing \"room\" loads as rooms.", cx))
             .child(
                 div()
                     .h_flex()
-                    .gap_3()
+                    .gap_2()
                     .items_end()
                     .child(
                         Button::new("pick-students")
@@ -277,9 +416,16 @@ impl SeatingPage {
                             .label("Choose students file…")
                             .on_click(cx.listener(|this, _, window, cx| this.choose_students(window, cx))),
                     )
-                    .child(div().w(px(220.)).child(text_field("SQLite table", &self.students_table, cx))),
+                    .child(Button::new("use-saved").ghost().label("Use saved list").on_click(cx.listener(|this, _, _, cx| this.use_saved_students(cx))))
+                    .child(Button::new("tmpl-students").ghost().label("Template…").on_click(cx.listener(|this, _, window, cx| {
+                        let bytes = crate::templates::students_xlsx().map_err(|e| e.to_string());
+                        this.save_template("students_template.xlsx", bytes, window, cx);
+                    })))
+                    .child(div().flex_1())
+                    .child(div().w(px(200.)).child(text_field("SQLite table", &self.students_table, cx))),
             )
             .children(self.students_note.as_ref().map(|n| n.view(cx)))
+            .child(preview)
     }
 
     fn rooms_card(&self, cx: &mut Context<Self>) -> Div {
@@ -291,9 +437,12 @@ impl SeatingPage {
             list = list.child(
                 trow(&[(&r.number, 200.0, false), (&r.capacity.to_string(), 90.0, true)], false, cx)
                     .child(div().flex_1())
+                    .child(Button::new(("edit-room", i)).ghost().compact().label("Edit").on_click(cx.listener(move |this, _, window, cx| this.edit_room(i, window, cx))))
                     .child(Button::new(("del-room", i)).ghost().compact().icon(IconName::Delete).tooltip("Delete room").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.rooms.remove(i);
+                            this.editing_room = None;
+                            this.rooms_changed();
                             cx.notify();
                         },
                     ))),
@@ -308,7 +457,18 @@ impl SeatingPage {
                     .items_end()
                     .child(div().w(px(200.)).child(text_field("Room number", &self.room_no, cx)))
                     .child(div().w(px(100.)).child(text_field("Capacity", &self.room_cap, cx)))
-                    .child(Button::new("add-room").icon(IconName::Plus).label("Add").on_click(cx.listener(|this, _, _, cx| this.add_room(cx))))
+                    .child(
+                        Button::new("add-room")
+                            .icon(IconName::Plus)
+                            .label(if self.editing_room.is_some() { "Update" } else { "Add" })
+                            .on_click(cx.listener(|this, _, _, cx| this.add_room(cx))),
+                    )
+                    .children(self.editing_room.is_some().then(|| {
+                        Button::new("cancel-room").ghost().label("Cancel").on_click(cx.listener(|this, _, _, cx| {
+                            this.editing_room = None;
+                            cx.notify();
+                        }))
+                    }))
                     .child(div().flex_1())
                     .child(
                         Button::new("pick-rooms")
@@ -318,13 +478,48 @@ impl SeatingPage {
                     )
                     .child(div().w(px(150.)).child(text_field("SQLite table", &self.rooms_table, cx))),
             )
+            .child(self.presets_row(cx))
             .children(self.rooms_note.as_ref().map(|n| n.view(cx)))
             .children((!self.rooms.is_empty()).then(|| {
                 div().child(Button::new("clear-rooms").ghost().compact().label("Clear all rooms").on_click(cx.listener(|this, _, _, cx| {
                     this.rooms.clear();
+                    this.editing_room = None;
+                    this.rooms_changed();
                     cx.notify();
                 })))
             }))
+    }
+
+    fn presets_row(&self, cx: &mut Context<Self>) -> Div {
+        let mut list = div().h_flex().flex_wrap().gap_2().items_center();
+        for (i, p) in self.presets.iter().enumerate() {
+            list = list.child(
+                div()
+                    .h_flex()
+                    .gap_0p5()
+                    .child(Button::new(("preset", i)).compact().label(format!("{} ({})", p.name, p.rooms.len())).on_click(cx.listener(
+                        move |this, _, _, cx| this.apply_preset(i, cx),
+                    )))
+                    .child(Button::new(("preset-del", i)).ghost().compact().icon(IconName::Delete).tooltip("Delete preset").on_click(cx.listener(
+                        move |this, _, _, cx| this.delete_preset(i, cx),
+                    ))),
+            );
+        }
+        div()
+            .v_flex()
+            .gap_2()
+            .child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .items_end()
+                    .child(div().w(px(200.)).child(text_field("Preset name", &self.preset_name, cx)))
+                    .child(Button::new("save-preset").label("Save rooms as preset").on_click(cx.listener(|this, _, _, cx| this.save_preset(cx))))
+                    .child(Button::new("tmpl-rooms").ghost().label("Template…").on_click(cx.listener(|this, _, window, cx| {
+                        this.save_template("rooms_template.csv", Ok(crate::templates::ROOMS_CSV.as_bytes().to_vec()), window, cx);
+                    }))),
+            )
+            .children((!self.presets.is_empty()).then(|| list))
     }
 
     fn timetable_card(&self, cx: &mut Context<Self>) -> Div {
@@ -336,9 +531,11 @@ impl SeatingPage {
             list = list.child(
                 trow(&[(&s.subject, 300.0, false), (&s.date, 100.0, false)], false, cx)
                     .child(div().flex_1())
+                    .child(Button::new(("edit-subj", i)).ghost().compact().label("Edit").on_click(cx.listener(move |this, _, window, cx| this.edit_subject(i, window, cx))))
                     .child(Button::new(("del-subj", i)).ghost().compact().icon(IconName::Delete).tooltip("Delete subject").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.subjects.remove(i);
+                            this.editing_subject = None;
                             cx.notify();
                         },
                     ))),
@@ -354,7 +551,18 @@ impl SeatingPage {
                     .items_end()
                     .child(div().flex_1().child(text_field("Subject", &self.subject, cx)))
                     .child(div().w(px(120.)).child(text_field("Exam date", &self.subject_date, cx)))
-                    .child(Button::new("add-subj").icon(IconName::Plus).label("Add").on_click(cx.listener(|this, _, _, cx| this.add_subject(cx)))),
+                    .child(
+                        Button::new("add-subj")
+                            .icon(IconName::Plus)
+                            .label(if self.editing_subject.is_some() { "Update" } else { "Add" })
+                            .on_click(cx.listener(|this, _, _, cx| this.add_subject(cx))),
+                    )
+                    .children(self.editing_subject.is_some().then(|| {
+                        Button::new("cancel-subj").ghost().label("Cancel").on_click(cx.listener(|this, _, _, cx| {
+                            this.editing_subject = None;
+                            cx.notify();
+                        }))
+                    })),
             )
             .children(self.subjects_note.as_ref().map(|n| n.view(cx)))
     }
@@ -397,6 +605,12 @@ impl SeatingPage {
                     )
                     .child(div().w(px(100.)).child(text_field("Max marks", &self.max_marks, cx))),
             )
+            .child(Checkbox::new("pdf").label("Also write the room-wise plan as a PDF").checked(self.pdf).on_click(cx.listener(
+                |this, v: &bool, _, cx| {
+                    this.pdf = *v;
+                    cx.notify();
+                },
+            )))
     }
 
     /// Right-hand panel: live counts before generating, the result after.
@@ -565,7 +779,7 @@ impl Render for SeatingPage {
 #[cfg(test)]
 mod tests {
     use super::{Note, SeatingPage};
-    use crate::gui::ui::set_text;
+    use crate::gui::ui::{set_text, text_of};
     use crate::marks_store::Store;
     use crate::models::Student;
     use gpui_kit::{ParentElement as _, Styled as _, TestAppContext};
@@ -603,6 +817,7 @@ mod tests {
             set_text(&p.subject, "Math", window, cx);
             p.add_subject(cx);
             p.open_marks = true;
+            p.pdf = true;
             p.out_dir = Some(out.clone());
             p.generate(cx);
             assert!(p.error.is_none(), "{:?}", p.error);
@@ -613,6 +828,8 @@ mod tests {
         // Draw the page with the result card showing, to catch layout panics.
         vcx.draw(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)), gpui_kit::size(gpui_kit::px(1180.), gpui_kit::px(820.)), |_, _| gpui_kit::div().size_full().child(page.clone()));
         assert!(out.join("SIRT_Main_Seating.xlsx").exists());
+        let pdf = std::fs::read(out.join("room_wise_seating_plan.pdf")).unwrap();
+        assert!(pdf.starts_with(b"%PDF-1.4"));
         assert_eq!(store.list_plans().unwrap().len(), 1);
     }
 
@@ -633,6 +850,32 @@ mod tests {
             assert!(p.subjects.is_empty());
             set_text(&p.cutoff, "150", window, cx);
             assert!(p.blocked_reason(cx).unwrap().contains("cutoff"));
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_room_can_be_edited_in_place(cx: &mut TestAppContext) {
+        cx.update(|cx| gpui_kit::init(cx));
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(Store::new(dir.path().join("m.db")));
+        let (page, vcx) = cx.add_window_view(|window, cx| SeatingPage::new(store.clone(), window, cx));
+        page.update_in(vcx, |p, window, cx| {
+            for (n, c) in [("R1", "10"), ("R2", "20")] {
+                set_text(&p.room_no, n, window, cx);
+                set_text(&p.room_cap, c, window, cx);
+                p.add_room(cx);
+            }
+            p.edit_room(0, window, cx);
+            assert_eq!(text_of(&p.room_no, cx), "R1");
+            set_text(&p.room_cap, "15", window, cx);
+            p.add_room(cx);
+            assert_eq!((p.rooms.len(), p.rooms[0].capacity, p.editing_room), (2, 15, None));
+            // Renaming onto another room's number is still refused while editing.
+            p.edit_room(0, window, cx);
+            set_text(&p.room_no, "R2", window, cx);
+            p.add_room(cx);
+            assert_eq!(p.rooms[0].number, "R1");
+            p.edit_subject(0, window, cx); // nothing to edit: must not panic
         });
     }
 }

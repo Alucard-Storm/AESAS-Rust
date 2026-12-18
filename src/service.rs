@@ -14,11 +14,13 @@ pub struct SeatingConfig {
     pub shuffle_students: bool,
     pub random_seed: Option<u64>,
     pub alternate_seats: bool,
+    /// Also write the room-wise plan as a PDF.
+    pub export_pdf_file: bool,
 }
 
 impl Default for SeatingConfig {
     fn default() -> Self {
-        Self { attendance_cutoff: 40.0, shuffle_students: false, random_seed: None, alternate_seats: false }
+        Self { attendance_cutoff: 40.0, shuffle_students: false, random_seed: None, alternate_seats: false, export_pdf_file: false }
     }
 }
 

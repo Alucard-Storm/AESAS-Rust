@@ -8,7 +8,7 @@ pub struct Student {
     pub branch: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Room {
     pub number: String,
     pub capacity: u32,
