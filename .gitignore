@@ -1,0 +1,17 @@
+# build output
+/target
+
+# generated reports and local databases
+/output
+*.db
+*.db-journal
+*.restore
+
+# graphify knowledge graph
+graphify-out/
+
+# editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
