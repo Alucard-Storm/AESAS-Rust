@@ -2,6 +2,7 @@
 name = "aesas"
 version = "0.1.0"
 edition = "2024"
+description = "AESAS: Automatic Exam Seating Arrangement System"
 
 [dependencies]
 anyhow = "1.0.105"

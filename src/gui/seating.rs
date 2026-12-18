@@ -11,6 +11,7 @@ use crate::sirt_exporters::{ExamSubject, ReportInfo};
 use crate::table::is_sqlite;
 use crate::workflow::{generate, GenerateRequest, Generated};
 use chrono::{Local, NaiveDate};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::InputState;
@@ -252,7 +253,7 @@ impl SeatingPage {
     }
 
     fn students_card(&self, cx: &mut Context<Self>) -> Div {
-        card("1. Students", cx)
+        card("Students", cx)
             .child(muted("Required columns: Roll Number, Name, Attendance Percentage. Optional: Section, Branch.", cx))
             .child(
                 div()
@@ -261,7 +262,7 @@ impl SeatingPage {
                     .items_end()
                     .child(
                         Button::new("pick-students")
-                            .primary()
+                            .icon(IconName::FolderOpen)
                             .label("Choose students file…")
                             .on_click(cx.listener(|this, _, window, cx| this.choose_students(window, cx))),
                     )
@@ -271,15 +272,15 @@ impl SeatingPage {
     }
 
     fn rooms_card(&self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().v_flex().gap_1();
+        let mut list = div().v_flex();
+        if !self.rooms.is_empty() {
+            list = list.child(trow(&[("Room", 200.0, false), ("Capacity", 90.0, true)], true, cx));
+        }
         for (i, r) in self.rooms.iter().enumerate() {
             list = list.child(
-                div()
-                    .h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(cells(&[(&(i + 1).to_string(), 30.0), (&r.number, 160.0), (&r.capacity.to_string(), 80.0)], false))
-                    .child(Button::new(("del-room", i)).outline().compact().label("Delete").on_click(cx.listener(
+                trow(&[(&r.number, 200.0, false), (&r.capacity.to_string(), 90.0, true)], false, cx)
+                    .child(div().flex_1())
+                    .child(Button::new(("del-room", i)).ghost().compact().icon(IconName::Trash).tooltip("Delete room").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.rooms.remove(i);
                             cx.notify();
@@ -287,44 +288,44 @@ impl SeatingPage {
                     ))),
             );
         }
-        card("2. Rooms", cx)
+        card("Rooms", cx)
+            .child(list)
             .child(
                 div()
                     .h_flex()
-                    .gap_3()
+                    .gap_2()
                     .items_end()
-                    .child(div().w(px(180.)).child(text_field("Room number", &self.room_no, cx)))
-                    .child(div().w(px(120.)).child(text_field("Capacity", &self.room_cap, cx)))
-                    .child(Button::new("add-room").primary().label("Add").on_click(cx.listener(|this, _, _, cx| this.add_room(cx))))
-                    .child(div().w(px(24.)))
+                    .child(div().w(px(200.)).child(text_field("Room number", &self.room_no, cx)))
+                    .child(div().w(px(100.)).child(text_field("Capacity", &self.room_cap, cx)))
+                    .child(Button::new("add-room").icon(IconName::Plus).label("Add").on_click(cx.listener(|this, _, _, cx| this.add_room(cx))))
+                    .child(div().flex_1())
                     .child(
                         Button::new("pick-rooms")
-                            .outline()
-                            .label("Load rooms file…")
+                            .ghost()
+                            .label("Load from file…")
                             .on_click(cx.listener(|this, _, window, cx| this.choose_rooms(window, cx))),
                     )
-                    .child(div().w(px(180.)).child(text_field("SQLite table", &self.rooms_table, cx))),
+                    .child(div().w(px(150.)).child(text_field("SQLite table", &self.rooms_table, cx))),
             )
             .children(self.rooms_note.as_ref().map(|n| n.view(cx)))
-            .child(list)
             .children((!self.rooms.is_empty()).then(|| {
-                Button::new("clear-rooms").outline().compact().label("Clear all rooms").on_click(cx.listener(|this, _, _, cx| {
+                div().child(Button::new("clear-rooms").ghost().compact().label("Clear all rooms").on_click(cx.listener(|this, _, _, cx| {
                     this.rooms.clear();
                     cx.notify();
-                }))
+                })))
             }))
     }
 
     fn timetable_card(&self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().v_flex().gap_1();
+        let mut list = div().v_flex();
+        if !self.subjects.is_empty() {
+            list = list.child(trow(&[("Subject", 300.0, false), ("Date", 100.0, false)], true, cx));
+        }
         for (i, s) in self.subjects.iter().enumerate() {
             list = list.child(
-                div()
-                    .h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(cells(&[(&(i + 1).to_string(), 30.0), (&s.subject, 260.0), (&s.date, 100.0)], false))
-                    .child(Button::new(("del-subj", i)).outline().compact().label("Delete").on_click(cx.listener(
+                trow(&[(&s.subject, 300.0, false), (&s.date, 100.0, false)], false, cx)
+                    .child(div().flex_1())
+                    .child(Button::new(("del-subj", i)).ghost().compact().icon(IconName::Trash).tooltip("Delete subject").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.subjects.remove(i);
                             cx.notify();
@@ -332,43 +333,29 @@ impl SeatingPage {
                     ))),
             );
         }
-        card("3. Exam timetable", cx)
-            .child(muted("These become columns in the attendance sheets (and the subjects for marks entry).", cx))
+        card("Exam timetable", cx)
+            .child(muted("Each subject becomes a column in the attendance sheets and a subject in marks entry.", cx))
+            .child(list)
             .child(
                 div()
                     .h_flex()
-                    .gap_3()
+                    .gap_2()
                     .items_end()
-                    .child(div().w(px(260.)).child(text_field("Subject", &self.subject, cx)))
-                    .child(div().w(px(140.)).child(text_field("Exam date", &self.subject_date, cx)))
-                    .child(Button::new("add-subj").primary().label("Add").on_click(cx.listener(|this, _, _, cx| this.add_subject(cx)))),
+                    .child(div().flex_1().child(text_field("Subject", &self.subject, cx)))
+                    .child(div().w(px(120.)).child(text_field("Exam date", &self.subject_date, cx)))
+                    .child(Button::new("add-subj").icon(IconName::Plus).label("Add").on_click(cx.listener(|this, _, _, cx| this.add_subject(cx)))),
             )
             .children(self.subjects_note.as_ref().map(|n| n.view(cx)))
-            .child(list)
     }
 
     fn options_card(&self, cx: &mut Context<Self>) -> Div {
-        let cutoff = self.cutoff_value(cx);
-        let eligible = cutoff.map(|c| self.students.iter().filter(|s| s.attendance >= c).count());
-        let mut stats = div().h_flex().gap_6();
-        if let (Some(e), false) = (eligible, self.students.is_empty()) {
-            let cap = if self.rooms.is_empty() { "-".to_string() } else { self.effective_capacity().to_string() };
-            let label = if self.alternate { "Effective capacity (alternate seats)" } else { "Room capacity" };
-            for (name, value) in
-                [("Eligible", e.to_string()), ("Debarred", (self.students.len() - e).to_string()), (label, cap)]
-            {
-                stats = stats.child(
-                    div().v_flex().child(muted(name, cx)).child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(value)),
-                );
-            }
-        }
-        card("4. Options", cx)
+        card("Options", cx)
             .child(
                 div()
                     .h_flex()
-                    .gap_4()
+                    .gap_6()
                     .items_end()
-                    .child(div().w(px(160.)).child(text_field("Attendance cutoff (%)", &self.cutoff, cx)))
+                    .child(div().w(px(150.)).child(text_field("Attendance cutoff (%)", &self.cutoff, cx)))
                     .child(Checkbox::new("alt").label("Alternate seats").checked(self.alternate).on_click(cx.listener(
                         |this, v: &bool, _, cx| {
                             this.alternate = *v;
@@ -381,137 +368,179 @@ impl SeatingPage {
                             cx.notify();
                         },
                     )))
-                    .child(div().w(px(120.)).child(text_field("Shuffle seed", &self.seed, cx))),
+                    .child(div().w(px(100.)).child(text_field("Shuffle seed", &self.seed, cx))),
             )
-            .child(stats)
-    }
-
-    fn marks_card(&self, cx: &mut Context<Self>) -> Div {
-        card("Marks entry (optional)", cx).child(
-            div()
-                .h_flex()
-                .gap_4()
-                .items_end()
-                .child(
-                    Checkbox::new("open-marks")
-                        .label("Open marks entry for the eligible students")
-                        .checked(self.open_marks)
-                        .on_click(cx.listener(|this, v: &bool, _, cx| {
-                            this.open_marks = *v;
-                            cx.notify();
-                        })),
-                )
-                .child(div().w(px(120.)).child(text_field("Max marks", &self.max_marks, cx))),
-        )
-    }
-
-    fn result_card(&self, done: &Done, cx: &mut Context<Self>) -> Div {
-        let g = &done.generated;
-        let m = &g.summary;
-        let mut metrics = div().h_flex().gap_6();
-        for (name, v) in [
-            ("Total", m.total_students),
-            ("Eligible", m.eligible_students),
-            ("Allocated", m.allocated_students),
-            ("Debarred", m.not_eligible_students),
-        ] {
-            metrics = metrics
-                .child(div().v_flex().child(muted(name, cx)).child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(v.to_string())));
-        }
-        let mut rooms = div().v_flex().gap_1().child(cells(&[("Room", 140.0), ("Students", 80.0), ("From", 120.0), ("To", 120.0)], true));
-        for r in &g.rooms {
-            rooms = rooms.child(cells(&[(&r.room, 140.0), (&r.students.to_string(), 80.0), (&r.from, 120.0), (&r.to, 120.0)], false));
-        }
-        let mut files = div().v_flex().gap_1();
-        for f in &g.files {
-            files = files.child(muted(f.display().to_string(), cx));
-        }
-        let out_dir = done.out_dir.clone();
-        let mut buttons = div().h_flex().gap_3().child(
-            Button::new("open-out").primary().label("Open output folder").on_click(cx.listener(move |_, _, _, cx| {
-                cx.reveal_path(&std::fs::canonicalize(&out_dir).unwrap_or_else(|_| out_dir.clone()));
-            })),
-        );
-        let mut card = card("Seating plan generated", cx).child(metrics);
-        if let Some(pin) = &g.pin {
-            let copy = pin.clone();
-            card = card.child(
+            .child(
                 div()
                     .h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(muted("Marks entry PIN (valid 7 days)", cx))
-                    .child(div().text_2xl().font_weight(FontWeight::BOLD).child(pin.clone()))
-                    .child(Button::new("copy-pin").outline().compact().label("Copy").on_click(cx.listener(move |_, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                    }))),
-            );
+                    .gap_6()
+                    .items_end()
+                    .child(
+                        Checkbox::new("open-marks")
+                            .label("Open marks entry for the eligible students")
+                            .checked(self.open_marks)
+                            .on_click(cx.listener(|this, v: &bool, _, cx| {
+                                this.open_marks = *v;
+                                cx.notify();
+                            })),
+                    )
+                    .child(div().w(px(100.)).child(text_field("Max marks", &self.max_marks, cx))),
+            )
+    }
+
+    /// Right-hand panel: live counts before generating, the result after.
+    fn panel(&self, blocked: Option<String>, cx: &mut Context<Self>) -> Div {
+        let mut body = div().v_flex().gap_4().child(div().font_weight(FontWeight::SEMIBOLD).child("Plan preview"));
+        let eligible = self.cutoff_value(cx).map(|c| self.students.iter().filter(|s| s.attendance >= c).count());
+        let seats = self.effective_capacity();
+        let mut counts = div().v_flex().gap_1();
+        match (eligible, self.students.is_empty()) {
+            (Some(e), false) => {
+                counts = counts
+                    .child(kv("Students", self.students.len().to_string(), cx))
+                    .child(kv("Eligible", e.to_string(), cx))
+                    .child(kv("Debarred", (self.students.len() - e).to_string(), cx))
+                    .child(kv(if self.alternate { "Seats (alternate)" } else { "Seats" }, seats.to_string(), cx))
+                    .child(kv("Spare seats", seats.saturating_sub(e).to_string(), cx));
+            }
+            _ => counts = counts.child(muted("Choose a students file to see counts.", cx)),
         }
-        buttons = buttons.child(muted(format!("{} files in {}", g.files.len(), done.out_dir.display()), cx));
-        card.children(g.warning.clone().map(|w| Note::Warn(w).view(cx))).child(rooms).child(buttons).child(files)
+        body = body.child(counts);
+        if let Some(done) = &self.result {
+            let g = &done.generated;
+            body = body.child(div().h(px(1.)).bg(cx.theme().border)).child(div().font_weight(FontWeight::SEMIBOLD).child("Generated"));
+            if let Some(pin) = &g.pin {
+                let copy = pin.clone();
+                body = body.child(
+                    div()
+                        .v_flex()
+                        .gap_1()
+                        .child(muted("Marks entry PIN · valid 7 days", cx))
+                        .child(
+                            div()
+                                .h_flex()
+                                .items_center()
+                                .gap_3()
+                                .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(pin.clone()))
+                                .child(Button::new("copy-pin").compact().icon(IconName::Copy).label("Copy").on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+                                }))),
+                        ),
+                );
+            }
+            body = body.children(g.warning.clone().map(|w| Note::Warn(w).view(cx)));
+            let mut rooms = div().v_flex().child(trow(&[("Room", 70.0, false), ("Seats", 50.0, true), ("Rolls", 130.0, true)], true, cx));
+            for r in &g.rooms {
+                rooms = rooms.child(trow(
+                    &[(&r.room, 70.0, false), (&r.students.to_string(), 50.0, true), (&format!("{} – {}", r.from, r.to), 130.0, true)],
+                    false,
+                    cx,
+                ));
+            }
+            body = body.child(rooms);
+            let mut files = div().v_flex().gap_1();
+            for f in &g.files {
+                files = files.child(muted(f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), cx));
+            }
+            let out_dir = done.out_dir.clone();
+            body = body
+                .child(files)
+                .child(muted(done.out_dir.display().to_string(), cx))
+                .child(Button::new("open-out").icon(IconName::FolderOpen).label("Open output folder").on_click(cx.listener(move |_, _, _, cx| {
+                    cx.reveal_path(&std::fs::canonicalize(&out_dir).unwrap_or_else(|_| out_dir.clone()));
+                })));
+        }
+        let out_label = self.out_dir.as_ref().map_or("A new folder under ./output".to_string(), |p| p.display().to_string());
+        div()
+            .v_flex()
+            .w(px(340.))
+            .flex_shrink_0()
+            .h_full()
+            .bg(cx.theme().sidebar)
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .child(div().id("panel-scroll").flex_1().min_h_0().overflow_y_scroll().p_4().child(body))
+            .child(
+                div()
+                    .v_flex()
+                    .gap_2()
+                    .p_4()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        Button::new("generate")
+                            .primary()
+                            .w_full()
+                            .label("Generate seating plan")
+                            .disabled(blocked.is_some())
+                            .on_click(cx.listener(|this, _, _, cx| this.generate(cx))),
+                    )
+                    .children(blocked.map(|b| muted(b, cx)))
+                    .children(self.error.as_ref().map(|e| e.view(cx)))
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(div().flex_1().min_w_0().truncate().child(muted(out_label, cx)))
+                            .child(Button::new("pick-out").ghost().compact().label("Choose folder…").on_click(cx.listener(|_, _, window, cx| {
+                                pick_path(window, cx, true, |this, path, _, cx| {
+                                    this.out_dir = Some(path);
+                                    cx.notify();
+                                });
+                            }))),
+                    ),
+            )
     }
 }
 
 impl Render for SeatingPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let blocked = self.blocked_reason(cx);
-        let out_label = self
-            .out_dir
-            .as_ref()
-            .map_or("Reports go to a new folder under ./output".to_string(), |p| format!("Reports go to {}", p.display()));
-        div()
-            .id("seating-scroll")
-            .size_full()
-            .overflow_y_scroll()
-            .p_4()
+        let details = div()
+            .v_flex()
+            .gap_2()
+            .pb_4()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Exam details"))
             .child(
                 div()
-                    .v_flex()
-                    .gap_4()
-                    .max_w(px(1000.))
-                    .child(
-                        card("Institute details", cx).child(
-                            div()
-                                .h_flex()
-                                .gap_3()
-                                .child(div().flex_1().child(text_field("Institute", &self.institute, cx)))
-                                .child(div().flex_1().child(text_field("Department", &self.department, cx)))
-                                .child(div().flex_1().child(text_field("Exam title", &self.exam_title, cx)))
-                                .child(div().w(px(120.)).child(text_field("Semester", &self.semester, cx))),
-                        ),
-                    )
-                    .child(self.students_card(cx))
-                    .child(self.rooms_card(cx))
-                    .child(self.timetable_card(cx))
-                    .child(self.options_card(cx))
-                    .child(self.marks_card(cx))
+                    .h_flex()
+                    .gap_3()
+                    .child(div().flex_1().child(text_field("Institute", &self.institute, cx)))
+                    .child(div().flex_1().child(text_field("Department", &self.department, cx))),
+            )
+            .child(
+                div()
+                    .h_flex()
+                    .gap_3()
+                    .child(div().flex_1().child(text_field("Exam title", &self.exam_title, cx)))
+                    .child(div().w(px(120.)).child(text_field("Semester", &self.semester, cx))),
+            );
+        div()
+            .h_flex()
+            .size_full()
+            .child(
+                div()
+                    .id("seating-scroll")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .overflow_y_scroll()
+                    .px_6()
+                    .pt_4()
                     .child(
                         div()
-                            .h_flex()
-                            .gap_3()
-                            .items_center()
-                            .child(
-                                Button::new("generate")
-                                    .primary()
-                                    .label("Generate seating plan")
-                                    .disabled(blocked.is_some())
-                                    .on_click(cx.listener(|this, _, _, cx| this.generate(cx))),
-                            )
-                            .child(Button::new("pick-out").outline().label("Choose output folder…").on_click(cx.listener(
-                                |this, _, window, cx| {
-                                    pick_path(window, cx, true, |this, path, _, cx| {
-                                        this.out_dir = Some(path);
-                                        cx.notify();
-                                    });
-                                    let _ = this;
-                                },
-                            )))
-                            .child(muted(out_label, cx)),
-                    )
-                    .children(blocked.map(|b| muted(b, cx)))
-                    .children(self.error.as_ref().map(|e| e.view(cx)))
-                    .children(self.result.as_ref().map(|d| self.result_card(d, cx))),
+                            .v_flex()
+                            .pb_6()
+                            .child(details)
+                            .child(self.students_card(cx))
+                            .child(self.rooms_card(cx))
+                            .child(self.timetable_card(cx))
+                            .child(self.options_card(cx)),
+                    ),
             )
+            .child(self.panel(blocked, cx))
     }
 }
 

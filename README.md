@@ -1,6 +1,6 @@
-# Exam Seating (Rust + gpui)
+# AESAS: Automatic Exam Seating Arrangement System
 
-Desktop rewrite of the Python `mid_sem_seating` app. Same rules, same report files, native gpui interface.
+Rust + gpui desktop rewrite of the Python `mid_sem_seating` app. Same rules, same report files, native gpui interface.
 
 ```bash
 cargo run --release            # the app

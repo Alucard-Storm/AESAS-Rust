@@ -9,6 +9,7 @@ use crate::result_analysis::{
     SummaryRow,
 };
 use crate::table::{excel_sheet_names, read_csv, read_excel_sheet, Table};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::*;
@@ -215,7 +216,7 @@ impl ResultsPage {
                 .h_flex()
                 .gap_3()
                 .items_end()
-                .child(Button::new("res-file").primary().label("Choose result file…").on_click(cx.listener(|this, _, window, cx| {
+                .child(Button::new("res-file").icon(IconName::FolderOpen).label("Choose result file…").on_click(cx.listener(|this, _, window, cx| {
                     pick_path(window, cx, false, |this, path, _, cx| {
                         this.load_file(&path, None);
                         cx.notify();
@@ -256,16 +257,21 @@ impl ResultsPage {
         let skip = if self.from_session { 2 } else { 0 };
         let cols: Vec<String> = t.headers.iter().skip(skip).cloned().collect();
         let pending = self.pending_col.clone();
-        let mut list = div().v_flex().gap_1();
+        let mut list = div().v_flex();
+        if !self.subjects.is_empty() {
+            list = list.child(trow(&[("Subject", 180.0, false), ("Faculty", 200.0, false), ("Marks column", 200.0, false)], true, cx));
+        }
         for (i, s) in self.subjects.iter().enumerate() {
             list = list.child(
-                div().h_flex().gap_3().items_center().child(cells(&[(&s.subject, 200.0), (&s.faculty, 200.0), (&s.column, 200.0)], false)).child(
-                    Button::new(("rm-subj", i)).outline().compact().label("Remove").on_click(cx.listener(move |this, _, _, cx| {
-                        this.subjects.remove(i);
-                        this.summary = None;
-                        cx.notify();
-                    })),
-                ),
+                trow(&[(&s.subject, 180.0, false), (&s.faculty, 200.0, false), (&s.column, 200.0, false)], false, cx)
+                    .child(div().flex_1())
+                    .child(Button::new(("rm-subj", i)).ghost().compact().icon(IconName::Trash).tooltip("Remove subject").on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.subjects.remove(i);
+                            this.summary = None;
+                            cx.notify();
+                        },
+                    ))),
             );
         }
         let mut c = card("Subjects", cx)
@@ -292,30 +298,32 @@ impl ResultsPage {
     }
 
     fn summary_view(&self, rows: &[SummaryRow], cx: &mut Context<Self>) -> Div {
-        let mut t = div().v_flex().gap_1().child(cells(
-            &[("Subject", 160.0), ("Faculty", 160.0), ("Total", 60.0), ("Appeared", 80.0), ("Passed", 70.0), ("Failed", 70.0), ("Pass %", 70.0), ("Average", 80.0), ("Topper", 200.0)],
+        let mut t = div().v_flex().child(trow(
+            &[("Subject", 140.0, false), ("Faculty", 150.0, false), ("Total", 55.0, true), ("Appeared", 75.0, true), ("Passed", 65.0, true), ("Failed", 60.0, true), ("Pass %", 65.0, true), ("Average", 70.0, true), ("Topper", 180.0, false)],
             true,
+            cx,
         ));
         for r in rows {
-            t = t.child(cells(
+            t = t.child(trow(
                 &[
-                    (&r.subject, 160.0),
-                    (&r.faculty, 160.0),
-                    (&r.total.to_string(), 60.0),
-                    (&r.appeared.to_string(), 80.0),
-                    (&r.passed.to_string(), 70.0),
-                    (&r.failed.to_string(), 70.0),
-                    (&r.pass_percent.to_string(), 70.0),
-                    (&r.average.to_string(), 80.0),
-                    (&r.topper, 200.0),
+                    (&r.subject, 140.0, false),
+                    (&r.faculty, 150.0, false),
+                    (&r.total.to_string(), 55.0, true),
+                    (&r.appeared.to_string(), 75.0, true),
+                    (&r.passed.to_string(), 65.0, true),
+                    (&r.failed.to_string(), 60.0, true),
+                    (&r.pass_percent.to_string(), 65.0, true),
+                    (&r.average.to_string(), 70.0, true),
+                    (&r.topper, 180.0, false),
                 ],
                 false,
+                cx,
             ));
         }
         card("Subject-wise summary", cx)
             .child(muted(format!("Average pass %: {:.2}", overall_pass_percent(rows)), cx))
             .child(t)
-            .child(Button::new("res-save").primary().label("Save Excel + CSV to folder…").on_click(cx.listener(|this, _, window, cx| {
+            .child(Button::new("res-save").icon(IconName::Download).label("Save Excel + CSV to folder…").on_click(cx.listener(|this, _, window, cx| {
                 pick_path(window, cx, true, |this, dir, _, cx| this.save_to(&dir, cx));
                 let _ = this;
             })))
@@ -358,6 +366,6 @@ impl Render for ResultsPage {
         }
         let summary = self.summary.as_ref().map(|rows| self.summary_view(rows, cx));
         page = page.children(self.note.as_ref().map(|n| n.view(cx))).children(summary);
-        div().id("results-scroll").size_full().overflow_y_scroll().p_4().child(page)
+        div().id("results-scroll").size_full().overflow_y_scroll().px_6().pt_4().pb_6().child(page)
     }
 }

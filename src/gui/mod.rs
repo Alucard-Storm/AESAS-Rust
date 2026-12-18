@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::marks_store::Store;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::*;
 use gpui_kit::*;
 
@@ -19,8 +20,24 @@ enum Page {
     Admin,
 }
 
+impl Page {
+    const ALL: [(Page, &'static str, IconName); 4] = [
+        (Page::Seating, "Seating Plan", IconName::Armchair),
+        (Page::Results, "Result Analysis", IconName::ChartColumn),
+        (Page::Marks, "Marks Entry", IconName::SquarePen),
+        (Page::Admin, "Admin", IconName::ShieldCheck),
+    ];
+
+    fn title(self) -> &'static str {
+        Self::ALL.iter().find(|(p, ..)| *p == self).map_or("", |(_, t, _)| t)
+    }
+}
+
 pub struct AppView {
     page: Page,
+    /// The navigation drawer floats over the page instead of pushing it aside.
+    nav_open: bool,
+    focus: FocusHandle,
     seating: Entity<seating::SeatingPage>,
     results: Entity<results::ResultsPage>,
     marks: Entity<marks::MarksPage>,
@@ -32,6 +49,8 @@ impl AppView {
         let store = Arc::new(Store::from_env());
         Self {
             page: Page::Seating,
+            nav_open: false,
+            focus: cx.focus_handle(),
             seating: cx.new(|cx| seating::SeatingPage::new(store.clone(), window, cx)),
             results: cx.new(|cx| results::ResultsPage::new(store.clone(), window, cx)),
             marks: cx.new(|cx| marks::MarksPage::new(store.clone(), window, cx)),
@@ -39,43 +58,120 @@ impl AppView {
         }
     }
 
-    fn tab(&self, id: &'static str, label: &'static str, page: Page, cx: &mut Context<Self>) -> Button {
-        let b = Button::new(id).label(label).on_click(cx.listener(move |this, _, _, cx| {
-            this.page = page;
-            cx.notify();
-        }));
-        if self.page == page { b.primary() } else { b.outline() }
+    fn toggle_nav(&mut self, cx: &mut Context<Self>) {
+        self.nav_open = !self.nav_open;
+        cx.notify();
+    }
+
+    fn goto(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        self.nav_open = false;
+        cx.notify();
+    }
+
+    fn menu_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("menu")
+            .ghost()
+            .icon(IconName::Menu)
+            .tooltip(if self.nav_open { "Close navigation" } else { "Open navigation" })
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_nav(cx)))
+    }
+
+    /// One nav entry: icon only in the rail, icon and label in the drawer.
+    fn nav_item(&self, page: Page, label: &'static str, icon: IconName, wide: bool, cx: &mut Context<Self>) -> Button {
+        let b = Button::new(SharedString::from(format!("nav-{wide}-{label}")))
+            .icon(icon)
+            .on_click(cx.listener(move |this, _, _, cx| this.goto(page, cx)));
+        let b = if wide { b.label(label).justify_start().w_full() } else { b.tooltip(label) };
+        if self.page == page { b.secondary() } else { b.ghost() }
     }
 }
 
 impl Render for AppView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match self.page {
             Page::Seating => self.seating.clone().into_any_element(),
             Page::Results => self.results.clone().into_any_element(),
             Page::Marks => self.marks.clone().into_any_element(),
             Page::Admin => self.admin.clone().into_any_element(),
         };
-        div()
+        let rail = div()
             .v_flex()
+            .items_center()
+            .gap_3()
+            .w(px(56.))
+            .flex_shrink_0()
+            .py_2()
+            .bg(cx.theme().sidebar)
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(self.menu_button(cx))
+            .child(div().v_flex().gap_0p5().children(
+                Page::ALL.map(|(p, t, i)| self.nav_item(p, t, i, false, cx)),
+            ));
+        let header = div()
+            .h_flex()
+            .h(px(52.))
+            .flex_shrink_0()
+            .items_center()
+            .px_6()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(self.page.title()));
+        let mut root = div()
+            .id("app")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if e.keystroke.key == "escape" && this.nav_open {
+                    this.toggle_nav(cx);
+                }
+            }))
+            .relative()
+            .h_flex()
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(
-                div()
-                    .h_flex()
-                    .gap_2()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .child(div().text_lg().font_weight(FontWeight::BOLD).mr_4().child("Exam Seating"))
-                    .child(self.tab("t-seat", "Seating Plan", Page::Seating, cx))
-                    .child(self.tab("t-res", "Result Analysis", Page::Results, cx))
-                    .child(self.tab("t-marks", "Marks Entry", Page::Marks, cx))
-                    .child(self.tab("t-admin", "Admin", Page::Admin, cx)),
-            )
-            .child(div().flex_1().min_h_0().child(body))
+            .child(rail)
+            .child(div().v_flex().flex_1().min_w_0().child(header).child(div().flex_1().min_h_0().child(body)));
+        if self.nav_open {
+            self.focus.focus(window, cx);
+            root = root
+                .child(
+                    div()
+                        .id("scrim")
+                        .absolute()
+                        .inset_0()
+                        .bg(cx.theme().overlay)
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_nav(cx))),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left_0()
+                        .w(px(232.))
+                        .v_flex()
+                        .gap_3()
+                        .p_2()
+                        .bg(cx.theme().popover)
+                        .border_r_1()
+                        .border_color(cx.theme().border)
+                        .shadow_lg()
+                        .child(
+                            div()
+                                .h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(self.menu_button(cx))
+                                .child(div().font_weight(FontWeight::BOLD).child("AESAS")),
+                        )
+                        .child(div().v_flex().gap_0p5().children(
+                            Page::ALL.map(|(p, t, i)| self.nav_item(p, t, i, true, cx)),
+                        )),
+                );
+        }
+        root
     }
 }
 
@@ -95,5 +191,7 @@ mod tests {
             });
             vcx.draw(point(px(0.), px(0.)), size(px(1180.), px(820.)), |_, _| div().size_full().child(app.clone()));
         }
+        app.update(vcx, |a, cx| a.toggle_nav(cx));
+        vcx.draw(point(px(0.), px(0.)), size(px(1180.), px(820.)), |_, _| div().size_full().child(app.clone()));
     }
 }

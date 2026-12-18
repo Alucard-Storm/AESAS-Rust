@@ -22,15 +22,15 @@ impl Note {
     }
 }
 
+/// A flat section: a hairline above, a heading, then the content. No box.
 pub fn card(title: &str, cx: &App) -> Div {
     div()
         .v_flex()
         .gap_3()
-        .p_4()
-        .rounded_lg()
-        .border_1()
+        .py_4()
+        .border_t_1()
         .border_color(cx.theme().border)
-        .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
 }
 
 pub fn muted(text: impl Into<SharedString>, cx: &App) -> Div {
@@ -63,19 +63,6 @@ pub fn text_of(input: &Entity<InputState>, cx: &App) -> String {
 pub fn set_text<T: 'static>(input: &Entity<InputState>, value: &str, window: &mut Window, cx: &mut Context<T>) {
     let value = value.to_string();
     input.update(cx, |s, cx| s.set_value(value, window, cx));
-}
-
-/// A table-like row: fixed-width cells so columns line up.
-pub fn cells(items: &[(&str, f32)], bold: bool) -> Div {
-    let mut row = div().h_flex().gap_3().items_center();
-    for (text, width) in items {
-        let mut cell = div().w(px(*width)).overflow_hidden().text_sm().child(text.to_string());
-        if bold {
-            cell = cell.font_weight(FontWeight::SEMIBOLD);
-        }
-        row = row.child(cell);
-    }
-    row
 }
 
 /// Ask for a file (or folder) and call `then` with it on this entity once chosen.
@@ -116,4 +103,22 @@ pub fn pick_save<T: 'static>(
         }
     })
     .detach();
+}
+
+/// A table row on a hairline: `(text, width, right-aligned)`. Numbers go right so they line up.
+pub fn trow(items: &[(&str, f32, bool)], header: bool, cx: &App) -> Div {
+    let mut row = div().h_flex().gap_3().items_center().h(px(32.)).border_b_1().border_color(cx.theme().border).text_sm();
+    if header {
+        row = row.text_xs().font_weight(FontWeight::MEDIUM).text_color(cx.theme().muted_foreground);
+    }
+    for (text, width, right) in items {
+        let cell = div().w(px(*width)).overflow_hidden().child(text.to_string());
+        row = row.child(if *right { cell.text_right() } else { cell });
+    }
+    row
+}
+
+/// Label on the left, value on the right.
+pub fn kv(label: &str, value: impl Into<SharedString>, cx: &App) -> Div {
+    div().h_flex().justify_between().text_sm().child(div().text_color(cx.theme().muted_foreground).child(label.to_string())).child(div().child(value.into()))
 }
