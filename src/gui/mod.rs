@@ -69,21 +69,32 @@ impl AppView {
         cx.notify();
     }
 
-    fn menu_button(&self, cx: &mut Context<Self>) -> Button {
-        Button::new("menu")
+    fn menu_button(&self, id: &'static str, cx: &mut Context<Self>) -> Button {
+        Button::new(id)
             .ghost()
             .icon(IconName::Menu)
             .tooltip(if self.nav_open { "Close navigation" } else { "Open navigation" })
             .on_click(cx.listener(|this, _, _, cx| this.toggle_nav(cx)))
     }
 
-    /// One nav entry: icon only in the rail, icon and label in the drawer.
-    fn nav_item(&self, page: Page, label: &'static str, icon: IconName, wide: bool, cx: &mut Context<Self>) -> Button {
-        let b = Button::new(SharedString::from(format!("nav-{wide}-{label}")))
-            .icon(icon)
-            .on_click(cx.listener(move |this, _, _, cx| this.goto(page, cx)));
-        let b = if wide { b.label(label).justify_start().w_full() } else { b.tooltip(label) };
-        if self.page == page { b.secondary() } else { b.ghost() }
+    /// One nav entry: icon only in the rail, icon and label in the drawer. Left-aligned on one spine.
+    fn nav_item(&self, page: Page, label: &'static str, icon: IconName, wide: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let on = self.page == page;
+        let accent = cx.theme().accent;
+        let row = div()
+            .id(SharedString::from(format!("nav-{wide}-{label}")))
+            .h_flex()
+            .items_center()
+            .gap_3()
+            .h(px(36.))
+            .px_2()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(move |s| s.bg(accent))
+            .on_click(cx.listener(move |this, _, _, cx| this.goto(page, cx)))
+            .child(Icon::new(icon).size_4());
+        let row = if wide { row.w_full().child(div().text_sm().child(label)) } else { row.w(px(36.)).justify_center() };
+        if on { row.bg(accent).font_weight(FontWeight::SEMIBOLD) } else { row }
     }
 }
 
@@ -106,7 +117,7 @@ impl Render for AppView {
             .bg(cx.theme().sidebar)
             .border_r_1()
             .border_color(cx.theme().border)
-            .child(self.menu_button(cx))
+            .child(self.menu_button("menu-rail", cx))
             .child(div().v_flex().gap_0p5().children(
                 Page::ALL.map(|(p, t, i)| self.nav_item(p, t, i, false, cx)),
             ));
@@ -129,7 +140,7 @@ impl Render for AppView {
             }))
             .relative()
             .h_flex()
-            .size_full()
+            .w_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(rail)
@@ -164,7 +175,7 @@ impl Render for AppView {
                                 .h_flex()
                                 .items_center()
                                 .gap_2()
-                                .child(self.menu_button(cx))
+                                .child(self.menu_button("menu-drawer", cx))
                                 .child(div().font_weight(FontWeight::BOLD).child("AESAS")),
                         )
                         .child(div().v_flex().gap_0p5().children(
@@ -172,7 +183,11 @@ impl Render for AppView {
                         )),
                 );
         }
-        root
+        div()
+            .v_flex()
+            .size_full()
+            .child(TitleBar::new().child("AESAS · Automatic Exam Seating Arrangement System"))
+            .child(root.flex_1().min_h_0())
     }
 }
 
