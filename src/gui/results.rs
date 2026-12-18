@@ -353,6 +353,9 @@ impl Render for ResultsPage {
                 ),
             )
             .child(self.source_card(cx))
+            .children(self.table.is_none().then(|| {
+                muted("Nothing loaded yet. Choose a result file (or drop one here), or enter a marks entry PIN, then add subjects and generate the analysis.", cx)
+            }))
             .child(self.subjects_card(cx));
         if self.table.is_some() {
             page = page.child(
@@ -366,6 +369,14 @@ impl Render for ResultsPage {
         }
         let summary = self.summary.as_ref().map(|rows| self.summary_view(rows, cx));
         page = page.children(self.note.as_ref().map(|n| n.view(cx))).children(summary);
-        div().id("results-scroll").size_full().overflow_y_scroll().px_6().pt_4().pb_6().child(page)
+        div()
+            .id("results-scroll")
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                if let Some(path) = paths.paths().first() {
+                    this.load_file(path, None);
+                    cx.notify();
+                }
+            }))
+            .size_full().overflow_y_scroll().px_6().pt_4().pb_6().child(page)
     }
 }

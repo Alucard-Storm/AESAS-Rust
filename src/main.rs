@@ -3,7 +3,11 @@ use gpui_kit::*;
 fn main() {
     gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(|cx| {
         gpui_kit::init(cx);
-        let (w, h) = aesas::settings::load().window.unwrap_or((1180., 820.));
+        let saved = aesas::settings::load();
+        if saved.dark {
+            gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
+        }
+        let (w, h) = saved.window.unwrap_or((1180., 820.));
         let bounds = Bounds::centered(None, size(px(w.max(900.)), px(h.max(600.))), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

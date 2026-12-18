@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crate::marks_store::Store;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
 use gpui_kit::*;
 
@@ -48,10 +49,12 @@ pub struct AppView {
 impl AppView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let store = Arc::new(Store::from_env());
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
         Self {
             page: Page::Seating,
             nav_open: false,
-            focus: cx.focus_handle(),
+            focus,
             _remember_size: cx.observe_window_bounds(window, |_, window, _| {
                 if !window.is_maximized() && !window.is_fullscreen() {
                     let b = window.bounds().size;
@@ -100,7 +103,11 @@ impl AppView {
             .hover(move |s| s.bg(accent))
             .on_click(cx.listener(move |this, _, _, cx| this.goto(page, cx)))
             .child(Icon::new(icon).size_4());
-        let row = if wide { row.w_full().child(div().text_sm().child(label)) } else { row.w(px(36.)).justify_center() };
+        let row = if wide {
+            row.w_full().child(div().text_sm().child(label))
+        } else {
+            row.w(px(36.)).justify_center().tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+        };
         if on { row.bg(accent).font_weight(FontWeight::SEMIBOLD) } else { row }
     }
 }
@@ -127,7 +134,20 @@ impl Render for AppView {
             .child(self.menu_button("menu-rail", cx))
             .child(div().v_flex().gap_0p5().children(
                 Page::ALL.map(|(p, t, i)| self.nav_item(p, t, i, false, cx)),
-            ));
+            ))
+            .child(div().flex_1())
+            .child(
+                Button::new("theme")
+                    .ghost()
+                    .icon(if cx.theme().is_dark() { IconName::Sun } else { IconName::Moon })
+                    .tooltip(if cx.theme().is_dark() { "Light theme" } else { "Dark theme" })
+                    .on_click(cx.listener(|_, _, window, cx| {
+                        let dark = !cx.theme().is_dark();
+                        Theme::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, Some(window), cx);
+                        crate::settings::update(|s| s.dark = dark);
+                        cx.notify();
+                    })),
+            );
         let header = div()
             .h_flex()
             .h(px(52.))
@@ -140,9 +160,22 @@ impl Render for AppView {
         let mut root = div()
             .id("app")
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
-                if e.keystroke.key == "escape" && this.nav_open {
-                    this.toggle_nav(cx);
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                let key = e.keystroke.key.as_str();
+                if key == "escape" && this.nav_open {
+                    return this.toggle_nav(cx);
+                }
+                if !e.keystroke.modifiers.secondary(cx) {
+                    return;
+                }
+                match key {
+                    "1" => this.goto(Page::Seating, cx),
+                    "2" => this.goto(Page::Results, cx),
+                    "3" => this.goto(Page::Marks, cx),
+                    "4" => this.goto(Page::Admin, cx),
+                    "g" if this.page == Page::Seating => this.seating.update(cx, |p, cx| p.try_generate(cx)),
+                    "s" if this.page == Page::Marks => this.marks.update(cx, |p, cx| p.try_save(window, cx)),
+                    _ => {}
                 }
             }))
             .relative()
@@ -214,6 +247,7 @@ mod tests {
             });
             vcx.draw(point(px(0.), px(0.)), size(px(1180.), px(820.)), |_, _| div().size_full().child(app.clone()));
         }
+        vcx.update(|_, cx| gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx));
         app.update(vcx, |a, cx| a.toggle_nav(cx));
         vcx.draw(point(px(0.), px(0.)), size(px(1180.), px(820.)), |_, _| div().size_full().child(app.clone()));
     }

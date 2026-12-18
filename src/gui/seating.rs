@@ -98,52 +98,56 @@ impl SeatingPage {
         }
     }
 
-    fn choose_students(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        pick_path(window, cx, false, |this, path, _, cx| {
-            let table = text_of(&this.students_table, cx);
-            this.students_note = Some(match load_students(&Self::spec(&path, &table)) {
-                Ok(l) => {
-                    let sections: std::collections::BTreeSet<_> =
-                        l.students.iter().filter_map(|s| s.section.as_deref()).collect();
-                    let mut msg = format!("Loaded {} students", l.students.len());
-                    if !sections.is_empty() {
-                        msg += &format!(" across {} section(s)", sections.len());
-                    }
-                    if l.skipped_bad_attendance > 0 {
-                        msg += &format!(". {} had unreadable attendance and were left out", l.skipped_bad_attendance);
-                    }
-                    if l.skipped_duplicates > 0 {
-                        msg += &format!(". {} duplicate roll number(s) skipped", l.skipped_duplicates);
-                    }
-                    if !l.skipped_sheets.is_empty() {
-                        msg += &format!(". Skipped sheets: {}", l.skipped_sheets.join(", "));
-                    }
-                    let warn = l.skipped_bad_attendance > 0 || l.skipped_duplicates > 0;
-                    this.students = l.students;
-                    if warn { Note::Warn(msg) } else { Note::Ok(msg) }
+    fn load_students_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let table = text_of(&self.students_table, cx);
+        self.students_note = Some(match load_students(&Self::spec(&path, &table)) {
+            Ok(l) => {
+                let sections: std::collections::BTreeSet<_> =
+                    l.students.iter().filter_map(|s| s.section.as_deref()).collect();
+                let mut msg = format!("Loaded {} students", l.students.len());
+                if !sections.is_empty() {
+                    msg += &format!(" across {} section(s)", sections.len());
                 }
-                Err(e) => {
-                    this.students.clear();
-                    Note::Err(format!("Could not read students file: {e}"))
+                if l.skipped_bad_attendance > 0 {
+                    msg += &format!(". {} had unreadable attendance and were left out", l.skipped_bad_attendance);
                 }
-            });
-            cx.notify();
+                if l.skipped_duplicates > 0 {
+                    msg += &format!(". {} duplicate roll number(s) skipped", l.skipped_duplicates);
+                }
+                if !l.skipped_sheets.is_empty() {
+                    msg += &format!(". Skipped sheets: {}", l.skipped_sheets.join(", "));
+                }
+                let warn = l.skipped_bad_attendance > 0 || l.skipped_duplicates > 0;
+                self.students = l.students;
+                if warn { Note::Warn(msg) } else { Note::Ok(msg) }
+            }
+            Err(e) => {
+                self.students.clear();
+                Note::Err(format!("Could not read students file: {e}"))
+            }
         });
+        cx.notify();
+    }
+
+    fn choose_students(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        pick_path(window, cx, false, |this, path, _, cx| this.load_students_path(path, cx));
+    }
+
+    fn load_rooms_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let table = text_of(&self.rooms_table, cx);
+        self.rooms_note = Some(match load_rooms(&Self::spec(&path, &table)) {
+            Ok(rooms) => {
+                let n = rooms.len();
+                self.rooms = rooms;
+                Note::Ok(format!("Loaded {n} rooms"))
+            }
+            Err(e) => Note::Err(format!("Could not read rooms file: {e}")),
+        });
+        cx.notify();
     }
 
     fn choose_rooms(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        pick_path(window, cx, false, |this, path, _, cx| {
-            let table = text_of(&this.rooms_table, cx);
-            this.rooms_note = Some(match load_rooms(&Self::spec(&path, &table)) {
-                Ok(rooms) => {
-                    let n = rooms.len();
-                    this.rooms = rooms;
-                    Note::Ok(format!("Loaded {n} rooms"))
-                }
-                Err(e) => Note::Err(format!("Could not read rooms file: {e}")),
-            });
-            cx.notify();
-        });
+        pick_path(window, cx, false, |this, path, _, cx| this.load_rooms_path(path, cx));
     }
 
     fn add_room(&mut self, cx: &mut Context<Self>) {
@@ -206,6 +210,13 @@ impl SeatingPage {
         None
     }
 
+    /// Generate only when nothing blocks it (used by the keyboard shortcut).
+    pub(super) fn try_generate(&mut self, cx: &mut Context<Self>) {
+        if self.blocked_reason(cx).is_none() {
+            self.generate(cx);
+        }
+    }
+
     fn generate(&mut self, cx: &mut Context<Self>) {
         self.result = None;
         let Some(cutoff) = self.cutoff_value(cx) else { return };
@@ -254,7 +265,7 @@ impl SeatingPage {
 
     fn students_card(&self, cx: &mut Context<Self>) -> Div {
         card("Students", cx)
-            .child(muted("Required columns: Roll Number, Name, Attendance Percentage. Optional: Section, Branch.", cx))
+            .child(muted("Required columns: Roll Number, Name, Attendance Percentage. Optional: Section, Branch. You can also drop a file anywhere on this page; a name containing \"room\" loads as rooms.", cx))
             .child(
                 div()
                     .h_flex()
@@ -521,6 +532,12 @@ impl Render for SeatingPage {
         div()
             .h_flex()
             .size_full()
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                for path in paths.paths() {
+                    let is_rooms = path.file_stem().is_some_and(|n| n.to_string_lossy().to_lowercase().contains("room"));
+                    if is_rooms { this.load_rooms_path(path.clone(), cx) } else { this.load_students_path(path.clone(), cx) }
+                }
+            }))
             .child(
                 div()
                     .id("seating-scroll")

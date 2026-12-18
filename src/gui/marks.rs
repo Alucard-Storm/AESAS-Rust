@@ -98,6 +98,17 @@ impl MarksPage {
         cx.notify();
     }
 
+    pub(super) fn try_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.is_some() && self.dirty(cx) {
+            self.save(window, cx);
+        }
+    }
+
+    fn dirty(&self, cx: &App) -> bool {
+        let max = self.session.as_ref().map_or(0.0, |s| s.max_marks);
+        self.rows.iter().any(|r| self.row_state(r, max, cx).0)
+    }
+
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(session), Some(subject)) = (self.session.clone(), self.subjects.get(self.subject).cloned()) else { return };
         let teacher = text_of(&self.teacher, cx);
@@ -134,7 +145,7 @@ impl MarksPage {
     fn sign_in_view(&self, cx: &mut Context<Self>) -> Div {
         card("Teacher sign-in", cx)
             .max_w(px(480.))
-            .child(muted("Enter the 6-digit PIN you got from the coordinator.", cx))
+            .child(muted("Enter the 6-digit PIN you got from the coordinator. No PIN yet? Generate a seating plan with \"Open marks entry\" ticked, or ask the coordinator.", cx))
             .child(Input::new(&self.pin))
             .child(div().child(Button::new("open-session").primary().label("Open marks entry").on_click(cx.listener(|this, _, window, cx| this.open(window, cx)))))
     }

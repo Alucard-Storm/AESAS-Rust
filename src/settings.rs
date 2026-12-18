@@ -8,6 +8,7 @@ pub struct Settings {
     pub out_dir: Option<PathBuf>,
     /// Window width and height in logical pixels.
     pub window: Option<(f32, f32)>,
+    pub dark: bool,
 }
 
 fn path() -> Option<PathBuf> {
@@ -56,7 +57,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("sub").join("s.json");
         assert_eq!(load_from(&p), Settings::default());
-        let s = Settings { out_dir: Some("/tmp/x".into()), window: Some((1000.0, 700.0)) };
+        let s = Settings { out_dir: Some("/tmp/x".into()), window: Some((1000.0, 700.0)), dark: true };
         save_to(&p, &s);
         assert_eq!(load_from(&p), s);
         std::fs::write(&p, "{ not json").unwrap();
