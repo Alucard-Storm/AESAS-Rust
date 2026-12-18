@@ -458,7 +458,33 @@ impl Render for AdminPage {
 
 #[cfg(test)]
 mod tests {
-    use super::same;
+    use super::{same, AdminPage, Confirm, Tab};
+    use crate::marks_store::Store;
+    use crate::models::Student;
+    use gpui_kit::{div, point, px, size, ParentElement as _, Styled as _, TestAppContext};
+    use std::sync::Arc;
+
+    #[gpui_kit::test]
+    fn unlocked_views_and_confirm_dialog_draw(cx: &mut TestAppContext) {
+        cx.update(|cx| gpui_kit::init(cx));
+        // SAFETY: this is the only test that touches ADMIN_PASSWORD, and it sets it before any read.
+        unsafe { std::env::set_var("ADMIN_PASSWORD", "pw") };
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(Store::new(dir.path().join("a.db")));
+        let students = vec![Student { roll_number: "1".into(), name: "N".into(), attendance: 90.0, section: None, branch: None }];
+        store.create_session("Mid", &["Math".to_string()], &students, 30.0).unwrap();
+        let (page, vcx) = cx.add_window_view(|window, cx| AdminPage::new(store.clone(), window, cx));
+        for tab in [Tab::Plans, Tab::Marks, Tab::Backup] {
+            page.update(vcx, |p, cx| {
+                p.unlocked = true;
+                p.tab = tab;
+                p.refresh();
+                p.confirm = Some(Confirm::Session(1, "Mid".into()));
+                cx.notify();
+            });
+            vcx.draw(point(px(0.), px(0.)), size(px(900.), px(700.)), |_, _| div().size_full().child(page.clone()));
+        }
+    }
 
     #[test]
     fn password_compare() {
